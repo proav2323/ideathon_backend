@@ -16,7 +16,7 @@ class Users(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(Text, index=True)
-    phone: Mapped[str] = mapped_column(Text)
+    phone: Mapped[str] = mapped_column(Text, unique=True)
     role: Mapped[str] = mapped_column(Text)
     language: Mapped[str] = mapped_column(Text)
     created_at: Mapped[dt.date] = mapped_column(Date)

@@ -9,8 +9,8 @@ from app.database import database
 import firebase_admin
 from firebase_admin import credentials, auth
 from pathlib import Path
-from app.models.body_data import verify_number
-from app.api.auth import verify_phone_user
+from app.models.body_data import verify_number, register_user_data
+from app.api.auth import verify_phone_user, sign_up
 
 database_models.Base.metadata.create_all(bind=database.engine)
 
@@ -57,3 +57,7 @@ def health():
 @app.post("/users/verify")
 def verify(data: verify_number):
     return verify_phone_user(data.token)
+
+@app.post("/users/signUp")
+def sign_up_user(data: register_user_data):
+    return sign_up(data)
