@@ -6,6 +6,5 @@ class Buyers(BaseModel):
     buyer_type: str
     required_crop: str
     required_quantity: float
-    location: GeoPoint
     longitude: float
     latitude: float
