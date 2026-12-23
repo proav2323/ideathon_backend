@@ -17,3 +17,8 @@ class add_farm_data(BaseModel):
     area: float
     long: float
     lat: float
+
+class pred_data(BaseModel):
+    crop: str
+    latitude: float
+    longitude: float
