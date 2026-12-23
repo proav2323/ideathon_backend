@@ -1,5 +1,3 @@
-"""Geospatial helpers: Haversine distance, outbreak clustering, and GeoJSON output."""
-
 from collections import Counter
 import math
 from typing import Any, Iterable

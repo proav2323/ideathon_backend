@@ -1,5 +1,3 @@
-"""Gemini Vision AI diagnosis service with multilingual output (EN/HI/PA/DO) and demo fallback."""
-
 import base64
 import hashlib
 import json

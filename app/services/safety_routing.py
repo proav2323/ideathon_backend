@@ -1,5 +1,3 @@
-"""Single source of truth for residue health safety routing."""
-
 CLEAN_ONLY_OUTLETS: tuple[str, ...] = (
     "cattle_feed",
     "paper_mill",
