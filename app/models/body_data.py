@@ -9,3 +9,11 @@ class register_user_data(BaseModel):
     language: str
     phone_number: str
     id_token: str
+
+class add_farm_data(BaseModel):
+    user_id: str
+    crop_stage: str
+    crop_type: str
+    area: float
+    long: float
+    lat: float

@@ -50,6 +50,20 @@ def verify_phone_user(token: str) -> dict:
 
 def sign_up(data: register_user_data):
     try:
+         decoded_token = auth.verify_id_token(data.id_token)
+         
+         phone_number = decoded_token.get("phone_number")
+         if not phone_number:
+            raise HTTPException(
+                         status_code=status.HTTP_403_FORBIDDEN,
+                         detail="Token does not belong to a phone-authenticated user."
+            )
+
+         alUser = DbSession.query(Users).filter(Users.phone == phone_number)
+
+         if alUser:
+              raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"user found with this number")
+         
          user = Users()
          user.name = data.name
          user.created_at = datetime.datetime.now()
@@ -57,12 +71,32 @@ def sign_up(data: register_user_data):
          user.language = data.language
          user.id = data.id_token
          user.phone = data.phone_number
+         user.farms = []
+         user.buyers = []
 
          DbSession.add(user)
+         DbSession.commit()
+         DbSession.refresh(user)
 
          return {"messeage": "user created successfully"}
 
     except Exception as e:
                 raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail=f"Authentication failed: {str(e)}")
+
+def getUser(token: str):
+     try:
+          decoded_token = auth.verify_id_token(token)
+          phone_number = decoded_token.get("phone_number")
+
+          if not phone_number:
+               raise HTTPException(status.HTTP_404_NOT_FOUND, detail="phone number not found")
+
+          user = DbSession.query(Users).filter(Users.phone == phone_number).first()
+          if not user:
+               raise HTTPException(status_code=404, detail="user not found")
+
+          return user
+     except Exception as e:
+          raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Error ocuured: {str(e)}")
