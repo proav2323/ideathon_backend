@@ -36,7 +36,7 @@ class Farms(Base):
     latitude: Mapped[float] = mapped_column()
 
     user: Mapped["Users"] = relationship(back_populates="farms")
-    diagnoses: Mapped[List["Diagnosis"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
+    diagnosis: Mapped[List["Diagnosis"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
     residues: Mapped[List["Residues"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
 
 class Diagnosis(Base):
