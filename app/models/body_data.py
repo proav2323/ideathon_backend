@@ -32,3 +32,14 @@ class add_residue_data(BaseModel):
     health_status: str
     availibillity_date: dt.date
     allowed_outlets: dict
+
+class create_buyer_data(BaseModel):
+    user_id: str
+    buyer_type: str
+    required_crop: str
+    required_quantity: float
+    long: float
+    lat: float
+
+class find_buyer(BaseModel):
+    crop_type: str
