@@ -1,8 +1,12 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
+import os
+import dotenv
+
+dotenv.load_dotenv()
 
 # For local development with SQLite; swap for PostgreSQL/MySQL URL in production
-SQLALCHEMY_DATABASE_URL = "postgresql://neondb_owner:npg_VX73gbSincGR@ep-broad-shadow-bnwmdbhe-pooler.c-10.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+SQLALCHEMY_DATABASE_URL = os.getenv("DATABASe_URL")
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL

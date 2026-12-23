@@ -10,11 +10,12 @@ from app.database import database
 import firebase_admin
 from firebase_admin import credentials, auth
 from pathlib import Path
-from app.models.body_data import verify_number, register_user_data, add_farm_data, pred_data
+from app.models.body_data import verify_number, register_user_data, add_farm_data, pred_data, add_residue_data
 from app.api.auth import verify_phone_user, sign_up, getUser
 from app.api.farms import create_farms, get_user_farms, get_user_farms_id
 from app.api.diagnosis import upload_photo, get_diagnosis_by_id, get_farm_diagnosis_history
 from app.api.weather import get_weather, predict_outbreak, predict_outbreak_today
+from app.api.residue import create_residue, get_available_residues
 
 database_models.Base.metadata.create_all(bind=database.engine)
 
@@ -114,3 +115,11 @@ async def get_weather_predictions(data: pred_data):
 @app.get("/weather/todayPrediction")
 async def get_weather_predictions(data: pred_data):
     return await predict_outbreak_today(data.crop, data.latitude, data.longitude)
+
+@app.post("/residues/create")
+def create_residues_route(data: add_residue_data):
+    return create_residue(data)
+
+@app.get("/residues")
+def get_avaialble_residues_route():
+    return get_available_residues()
