@@ -1,11 +1,19 @@
-.ideathon-project-5a354-7c6424e6fbe3.json
-app/ideathon-project-5a354-7c6424e6fbe3.json
-.\ideathon-project-5a354-7c6424e6fbe3.json
-app/ideathon-project-5a354-7c6424e6fbe3.json
-/app/ideathon-project-5a354-7c6424e6fbe3.json
-./app/ideathon-project-5a354-7c6424e6fbe3.json
-/app/ideathon-project-5a354-7c6424e6fbe3.json
+# Secrets & credentials
 .env
-\env
-./env
-.\env
+ideathon-project-*.json
+app/ideathon-project-*.json
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Python / virtualenv
+.venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local runtime artifacts
+*.db
+*.sqlite3
+uploads/
+.idea/

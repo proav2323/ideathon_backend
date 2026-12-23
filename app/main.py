@@ -1,125 +1,73 @@
+from contextlib import asynccontextmanager
 import os
-from fastapi import FastAPI, Depends, HTTPException, File, UploadFile, Request, Query
+
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-from typing import Annotated
-from app.database import database_models
-from app.database import database
-import firebase_admin
-from firebase_admin import credentials, auth
-from pathlib import Path
-from app.models.body_data import verify_number, register_user_data, add_farm_data, pred_data, add_residue_data
-from app.api.auth import verify_phone_user, sign_up, getUser
-from app.api.farms import create_farms, get_user_farms, get_user_farms_id
-from app.api.diagnosis import upload_photo, get_diagnosis_by_id, get_farm_diagnosis_history
-from app.api.weather import get_weather, predict_outbreak, predict_outbreak_today
-from app.api.residue import create_residue, get_available_residues
+from fastapi.staticfiles import StaticFiles
 
-database_models.Base.metadata.create_all(bind=database.engine)
+from app.api import auth, buyers, diagnosis, farms, officer, residue, weather
+from app.config import get_settings
+from app.database import database, database_models
+from app.firebase import init_firebase
 
-def get_db():
-    db = database.SessionLocal(bind=database.engine)
-    try:
-        yield db
-    finally:
-        db.close()
+settings = get_settings()
 
-DbSession = Annotated[Session, Depends(get_db)]
 
-BASE_DIR = Path(__file__).resolve().parent
-cred_path = BASE_DIR / "ideathon-project-5a354-7c6424e6fbe3.json"
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    os.makedirs(settings.upload_dir, exist_ok=True)
+    database_models.Base.metadata.create_all(bind=database.engine)
+    init_firebase()
+    yield
 
-cred = credentials.Certificate(str(cred_path))
-firebase_admin.initialize_app(cred)
-
-UPLOAD_DIR = "uploads"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 app = FastAPI(
-    title="Smart Crop Health API",
-    description="Crop diagnosis and residue platform",
-    version="1.0.0"
+    title=settings.app_name,
+    description=(
+        "Backend API for CropCycle AI: smart crop disease & invasive species detection, "
+        "multilingual advisories (EN/HI/PA/DO), strict residue safety routing, "
+        "nearby buyer matching, and officer outbreak mapping."
+    ),
+    version=settings.app_version,
+    lifespan=lifespan,
 )
-security = HTTPBearer()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"]
+    allow_headers=["*"],
 )
+
+os.makedirs(settings.upload_dir, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+
+app.include_router(auth.router)
+app.include_router(farms.router)
+app.include_router(diagnosis.router)
+app.include_router(residue.router)
+app.include_router(buyers.router)
+app.include_router(officer.router)
+app.include_router(weather.router)
+
 
 @app.get("/")
 def home():
     return {
-        "message": "Smart Crop Health API is running"
+        "message": "CropCycle AI API is running",
+        "docs": "/docs",
+        "version": settings.app_version,
     }
+
 
 @app.get("/health")
 def health():
-    return {"status": "healthy"}
-
-@app.post("/users/verify")
-def verify(data: verify_number):
-    return verify_phone_user(data.token)
-
-@app.post("/users/signUp")
-def sign_up_user(data: register_user_data):
-    return sign_up(data)
-
-@app.get("/users")
-def getUserRoute(credentials: HTTPAuthorizationCredentials = Depends(security)):
-    return getUser(credentials.credentials)
-
-@app.post("/farms/add")
-def register_farm_route(data: add_farm_data):
-    return create_farms(data)
-
-@app.get("/farms/")
-def get_user_farms_route(credentials: HTTPAuthorizationCredentials = Depends(security)):
-    return get_user_farms(credentials.credentials,)
-
-@app.get("/farms/{id}")
-def get_farms_id_route(id: str):
-    return get_user_farms_id(id)
-
-@app.post("/diagnosis/upload")
-async def upload_photo_diagnosis_route(request: Request, file: UploadFile = File(...)):
-    return await upload_photo(UPLOAD_DIR=UPLOAD_DIR, request=request, file=file)
-
-@app.get("/diagnosis/{id}")
-def get_daignosis_id_route(id: str):
-    return get_diagnosis_by_id(id)
-
-@app.get("/diagnosis/history/{id}")
-def get_diagnosis_history_route(id: str):
-    return get_farm_diagnosis_history(farm_id=id)
-
-@app.get("/weather")
-async def get_weather_route(latitude: float = Query(..., ge=-90, le=90), longitude: float = Query(..., ge=-180, le=180)):
-    data = await get_weather(latitude=latitude, longitude=longitude)
     return {
-        "latitude": latitude,
-        "longitude": longitude,
-        "current_weather": data["current"],
-        "forecast": data["daily"]
+        "status": "healthy",
+        "database": "sqlite" if database.is_sqlite else "postgresql",
+        "gemini_configured": settings.gemini_api_key is not None,
+        "firebase_configured": settings.firebase_credentials_path is not None
+        and os.path.exists(settings.firebase_credentials_path),
+        "dev_auth_bypass": settings.dev_auth_bypass,
     }
-
-@app.get("/weather/predictions")
-async def get_weather_predictions(data: pred_data):
-    return await predict_outbreak(data.crop, data.latitude, data.longitude)
-
-@app.get("/weather/todayPrediction")
-async def get_weather_predictions(data: pred_data):
-    return await predict_outbreak_today(data.crop, data.latitude, data.longitude)
-
-@app.post("/residues/create")
-def create_residues_route(data: add_residue_data):
-    return create_residue(data)
-
-@app.get("/residues")
-def get_avaialble_residues_route():
-    return get_available_residues()

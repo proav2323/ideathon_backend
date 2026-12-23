@@ -1,205 +1,192 @@
+from fastapi import APIRouter, HTTPException, Query
 import httpx
-from fastapi import HTTPException
+
+router = APIRouter(prefix="/weather", tags=["Weather & Disease Risk"])
 
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 
-# Example rules for the MVP
 DISEASE_RULES = {
     "tomato": {
         "disease": "Early Blight",
         "temp_min": 20,
         "temp_max": 30,
-        "humidity_min": 75
+        "humidity_min": 75,
     },
-
     "potato": {
         "disease": "Late Blight",
         "temp_min": 10,
         "temp_max": 22,
-        "humidity_min": 85
+        "humidity_min": 85,
     },
-
     "wheat": {
-        "disease": "Yellow Rust",
+        "disease": "Yellow Rust (Stripe Rust)",
         "temp_min": 7,
-        "temp_max": 18,
-        "humidity_min": 80
-    }
+        "temp_max": 20,
+        "humidity_min": 75,
+    },
+    "paddy": {
+        "disease": "Rice Blast",
+        "temp_min": 20,
+        "temp_max": 32,
+        "humidity_min": 80,
+    },
+    "rice": {
+        "disease": "Rice Blast",
+        "temp_min": 20,
+        "temp_max": 32,
+        "humidity_min": 80,
+    },
+    "maize": {
+        "disease": "Northern Corn Leaf Blight",
+        "temp_min": 18,
+        "temp_max": 28,
+        "humidity_min": 78,
+    },
+    "sugarcane": {
+        "disease": "Red Rot",
+        "temp_min": 24,
+        "temp_max": 35,
+        "humidity_min": 80,
+    },
 }
 
-async def get_weather(latitude: float, longitude: float):
 
+def compute_risk(rule: dict, temperature: float, humidity: float, rainfall: float) -> dict:
+    score = 0
+    reasons: list[str] = []
+
+    if rule["temp_min"] <= temperature <= rule["temp_max"]:
+        score += 30
+        reasons.append(f"Temperature ({round(temperature, 1)}°C) is favourable for {rule['disease']}")
+
+    if humidity >= rule["humidity_min"]:
+        score += 40
+        reasons.append(f"High humidity ({round(humidity, 1)}%) increases spore germination")
+
+    if rainfall >= 2:
+        score += 30
+        reasons.append(f"Rainfall ({round(rainfall, 1)} mm) increases leaf wetness")
+
+    if score >= 70:
+        risk_level = "HIGH"
+    elif score >= 40:
+        risk_level = "MEDIUM"
+    else:
+        risk_level = "LOW"
+
+    return {
+        "risk_score": score,
+        "risk_level": risk_level,
+        "reasons": reasons,
+    }
+
+
+async def fetch_weather(latitude: float, longitude: float) -> dict:
     params = {
         "latitude": latitude,
         "longitude": longitude,
-
         "current": [
             "temperature_2m",
             "relative_humidity_2m",
             "precipitation",
-            "wind_speed_10m"
+            "wind_speed_10m",
         ],
-
         "daily": [
             "temperature_2m_max",
             "temperature_2m_min",
             "precipitation_sum",
-            "relative_humidity_2m_mean"
+            "relative_humidity_2m_mean",
         ],
-
         "timezone": "auto",
-        "forecast_days": 7
+        "forecast_days": 7,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            response = await client.get(WEATHER_URL, params=params)
+            response.raise_for_status()
+            return response.json()
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Weather service unavailable")
+
+
+@router.get("")
+async def get_weather_route(
+    latitude: float = Query(..., ge=-90, le=90),
+    longitude: float = Query(..., ge=-180, le=180),
+):
+    data = await fetch_weather(latitude=latitude, longitude=longitude)
+    return {
+        "latitude": latitude,
+        "longitude": longitude,
+        "current_weather": data["current"],
+        "forecast": data["daily"],
     }
 
 
-
-    try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
-
-            response = await client.get(
-                WEATHER_URL,
-                params=params
-            )
-
-            response.raise_for_status()
-
-            return response.json()
-
-    except httpx.HTTPError:
+@router.get("/predictions")
+async def get_weather_predictions(
+    crop: str = Query(..., description="Crop name: wheat, paddy, rice, maize, sugarcane, tomato, potato"),
+    latitude: float = Query(..., ge=-90, le=90),
+    longitude: float = Query(..., ge=-180, le=180),
+):
+    crop_key = crop.lower().strip()
+    if crop_key not in DISEASE_RULES:
         raise HTTPException(
-            status_code=502,
-            detail="Weather service unavailable"
+            status_code=400,
+            detail=f"Unsupported crop '{crop}'. Supported: {sorted(DISEASE_RULES.keys())}",
         )
 
+    rule = DISEASE_RULES[crop_key]
+    data = await fetch_weather(latitude=latitude, longitude=longitude)
+    daily = data["daily"]
 
-async def predict_outbreak(
-    crop: str,
-    latitude: float, longitude: float
-):
-
-    crop = crop.lower().strip()
-
-    if crop not in DISEASE_RULES:
-        raise ValueError("Unsupported crop")
-
-    rule = DISEASE_RULES[crop]
     outbreaks = []
-    data = await get_weather(latitude=latitude, longitude=longitude)
-
-    for index, time in data['daily']['time']:
-            
-            temperature_max = data['daily']["temperature_2m_max"][index]
-            temperature_min = data['daily']['temperature_2m_min'][index]
-            humidity = data["daily"]["relative_humidity_2m_mean"][index]
-            rainfall = data['daily']['precipitation_sum'][index]
-            temperature = (temperature_max + temperature_min)/2
-
-            score = 0
-            reasons = []
-
-            if rule["temp_min"] <= temperature <= rule["temp_max"]:
-
-                score += 30
-                reasons.append(
-                    "Temperature is favourable"
-                )
-
-            if humidity >= rule["humidity_min"]:
-                score += 40
-
-                reasons.append(
-                    "High humidity detected"
-                )
-
-            if rainfall >= 2:
-                score += 30
-                reasons.append(
-                    "Rainfall may increase leaf wetness"
-                )
-
-            if score >= 70:
-                risk = "HIGH"
-
-            elif score >= 40:
-                risk = "MEDIUM"
-
-            else:
-                risk = "LOW"
-
-            score = 0
-            reasons = []
-            outbreaks.append({
-                "crop": crop,
+    for index, date_str in enumerate(daily["time"]):
+        temp_avg = (daily["temperature_2m_max"][index] + daily["temperature_2m_min"][index]) / 2
+        humidity = daily["relative_humidity_2m_mean"][index]
+        rainfall = daily["precipitation_sum"][index]
+        risk = compute_risk(rule, temp_avg, humidity, rainfall)
+        outbreaks.append(
+            {
+                "crop": crop_key,
                 "disease": rule["disease"],
-                "risk_score": score,
-                "risk_level": risk,
-                "reasons": reasons,
-                "date": time
-            })
-
+                "date": date_str,
+                "temperature_avg_c": round(temp_avg, 1),
+                "humidity_pct": humidity,
+                "rainfall_mm": rainfall,
+                **risk,
+            }
+        )
     return outbreaks
 
-async def predict_outbreak_today(
-    crop: str,
-    lat: float,
-    long: float
+
+@router.get("/todayPrediction")
+async def get_today_prediction(
+    crop: str = Query(..., description="Crop name: wheat, paddy, rice, maize, sugarcane, tomato, potato"),
+    latitude: float = Query(..., ge=-90, le=90),
+    longitude: float = Query(..., ge=-180, le=180),
 ):
-
-    crop = crop.lower().strip()
-
-    if crop not in DISEASE_RULES:
-        raise ValueError("Unsupported crop")
-
-    rule = DISEASE_RULES[crop]
-    data = await get_weather(longitude=long, latitude=lat)
-    temperature = data['current']['temperature_2m']
-    humidity = data['current']['relative_humidity_2m']
-    rainfall = data['current']['precipitation']
-
-    score = 0
-    reasons = []
-
-    # Temperature condition
-    if rule["temp_min"] <= temperature <= rule["temp_max"]:
-
-        score += 30
-
-        reasons.append(
-            "Temperature is favourable"
+    crop_key = crop.lower().strip()
+    if crop_key not in DISEASE_RULES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported crop '{crop}'. Supported: {sorted(DISEASE_RULES.keys())}",
         )
 
-    # Humidity condition
-    if humidity >= rule["humidity_min"]:
-
-        score += 40
-
-        reasons.append(
-            "High humidity detected"
-        )
-
-    # Rainfall condition
-    if rainfall >= 2:
-
-        score += 30
-
-        reasons.append(
-            "Rainfall may increase leaf wetness"
-        )
-
-    # Risk classification
-    if score >= 70:
-        risk = "HIGH"
-
-    elif score >= 40:
-        risk = "MEDIUM"
-
-    else:
-        risk = "LOW"
-
+    rule = DISEASE_RULES[crop_key]
+    data = await fetch_weather(latitude=latitude, longitude=longitude)
+    current = data["current"]
+    risk = compute_risk(
+        rule,
+        current["temperature_2m"],
+        current["relative_humidity_2m"],
+        current["precipitation"],
+    )
     return {
-        "crop": crop,
+        "crop": crop_key,
         "disease": rule["disease"],
-        "risk_score": score,
-        "risk_level": risk,
-        "reasons": reasons
+        "temperature_c": current["temperature_2m"],
+        "humidity_pct": current["relative_humidity_2m"],
+        "rainfall_mm": current["precipitation"],
+        **risk,
     }

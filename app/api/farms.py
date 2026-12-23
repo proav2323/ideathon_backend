@@ -1,61 +1,93 @@
-import datetime
+import datetime as dt
 import uuid
-from firebase_admin import auth
-from fastapi import Depends, HTTPException, status
-from app.database.database_models import Farms, Users
-from app.models.body_data import add_farm_data
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from app.database.database import engine
 
-DbSession = Session(engine)
+from app.database.database import get_db
+from app.database.database_models import Farms, Users
+from app.firebase import get_optional_token_claims, get_token_claims
+from app.models.body_data import AddFarmRequest, FarmResponse
 
-def create_farms(data: add_farm_data):
-    try:
-        farm = Farms()
-        farm.area = data.area
-        farm.crop_stage = data.crop_stage
-        farm.crop_type = data.crop_type
-        farm.diagnoses = []
-        farm.id = str(uuid.uuid4())
-        farm.latitude = data.lat
-        farm.longitude = data.long
-        farm.user_id = data.user_id
-        farm.residues = []
-        
-        DbSession.add(farm)
-        DbSession.commit()
-        DbSession.refresh(farm)
+router = APIRouter(prefix="/farms", tags=["Farms"])
 
-        return {"message": "farm added"}
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"error occured: {str(e)}")
 
-def get_user_farms(data: str):
-    try:
-        decoded_token = auth.verify_id_token(data)
-        phone_number = decoded_token.get("phone_number")
+def _resolve_user_from_claims(claims: dict, db: Session) -> Users:
+    uid = claims.get("uid")
+    phone = claims.get("phone_number")
+    user = db.query(Users).filter(Users.id == uid).first() if uid else None
+    if not user and phone:
+        user = db.query(Users).filter(Users.phone == phone).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    return user
 
-        if not phone_number:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="phone number not found")
-        
-        user = DbSession.query(Users).filter(Users.phone == phone_number).first()
 
+@router.post("/add", response_model=FarmResponse, status_code=status.HTTP_201_CREATED)
+def create_farm(
+    data: AddFarmRequest,
+    claims: Optional[dict] = Depends(get_optional_token_claims),
+    db: Session = Depends(get_db),
+):
+    if claims:
+        user = _resolve_user_from_claims(claims, db)
+        user_id = user.id
+    elif data.user_id:
+        user = db.query(Users).filter(Users.id == data.user_id).first()
         if not user:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="user not found")
-        
-        farms = DbSession.query(Farms).filter(Farms.user_id == user.id)
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referenced user_id not found.")
+        user_id = user.id
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authorization token required (or provide a valid user_id for local testing).",
+        )
 
-        return farms
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"error occured: {str(e)}")
+    farm = Farms(
+        id=str(uuid.uuid4()),
+        user_id=user_id,
+        name=data.name.strip() if data.name else None,
+        village=data.village.strip() if data.village else None,
+        crop_stage=data.crop_stage.strip().lower(),
+        crop_type=data.crop_type.strip().lower(),
+        area=data.area,
+        latitude=data.latitude,
+        longitude=data.longitude,
+        created_at=dt.datetime.now(dt.timezone.utc).replace(tzinfo=None),
+    )
+    db.add(farm)
+    db.commit()
+    db.refresh(farm)
+    return farm
 
-def get_user_farms_id(id: str):
-    try:
-        farms = DbSession.query(Farms).filter(Farms.id == id).first()
 
-        if not farms:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="farm")
+@router.get("/", response_model=list[FarmResponse])
+def get_user_farms(
+    claims: dict = Depends(get_token_claims),
+    db: Session = Depends(get_db),
+):
+    user = _resolve_user_from_claims(claims, db)
+    return db.query(Farms).filter(Farms.user_id == user.id).order_by(Farms.created_at.desc()).all()
 
-        return farms
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"error occured: {str(e)}")
+
+@router.get("/all", response_model=list[FarmResponse])
+def list_all_farms(
+    village: Optional[str] = Query(default=None),
+    crop_type: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Farms)
+    if village:
+        query = query.filter(Farms.village.ilike(f"%{village.strip()}%"))
+    if crop_type:
+        query = query.filter(Farms.crop_type == crop_type.strip().lower())
+    return query.order_by(Farms.created_at.desc()).all()
+
+
+@router.get("/{farm_id}", response_model=FarmResponse)
+def get_farm_by_id(farm_id: str, db: Session = Depends(get_db)):
+    farm = db.query(Farms).filter(Farms.id == farm_id).first()
+    if not farm:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farm not found.")
+    return farm

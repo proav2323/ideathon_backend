@@ -1,10 +1,4 @@
-from pydantic import BaseModel
+"""Compatibility re-exports for Diagnosis schema."""
+from app.models.body_data import DiagnosisResponse as Diagnosis
 
-class Diagnosis(BaseModel):
-    id: str
-    farm_id: str
-    image_url: str
-    diseases: list[str]
-    confidence: int
-    severity: str
-    created_at: Date
+__all__ = ["Diagnosis"]
