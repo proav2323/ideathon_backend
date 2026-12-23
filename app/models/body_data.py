@@ -1,4 +1,6 @@
 from pydantic import BaseModel
+import datetime as dt
+import json
 
 class verify_number(BaseModel):
     token: str
@@ -17,3 +19,16 @@ class add_farm_data(BaseModel):
     area: float
     long: float
     lat: float
+
+class pred_data(BaseModel):
+    crop: str
+    latitude: float
+    longitude: float
+
+class add_residue_data(BaseModel):
+    farm_id: str
+    crop_type: str
+    quantity_kg: float
+    health_status: str
+    availibillity_date: dt.date
+    allowed_outlets: dict

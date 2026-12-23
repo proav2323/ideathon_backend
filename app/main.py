@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI, Depends, HTTPException, File, UploadFile, Request
+from fastapi import FastAPI, Depends, HTTPException, File, UploadFile, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import select
@@ -10,10 +10,12 @@ from app.database import database
 import firebase_admin
 from firebase_admin import credentials, auth
 from pathlib import Path
-from app.models.body_data import verify_number, register_user_data, add_farm_data
+from app.models.body_data import verify_number, register_user_data, add_farm_data, pred_data, add_residue_data
 from app.api.auth import verify_phone_user, sign_up, getUser
 from app.api.farms import create_farms, get_user_farms, get_user_farms_id
 from app.api.diagnosis import upload_photo, get_diagnosis_by_id, get_farm_diagnosis_history
+from app.api.weather import get_weather, predict_outbreak, predict_outbreak_today
+from app.api.residue import create_residue, get_available_residues
 
 database_models.Base.metadata.create_all(bind=database.engine)
 
@@ -95,3 +97,29 @@ def get_daignosis_id_route(id: str):
 @app.get("/diagnosis/history/{id}")
 def get_diagnosis_history_route(id: str):
     return get_farm_diagnosis_history(farm_id=id)
+
+@app.get("/weather")
+async def get_weather_route(latitude: float = Query(..., ge=-90, le=90), longitude: float = Query(..., ge=-180, le=180)):
+    data = await get_weather(latitude=latitude, longitude=longitude)
+    return {
+        "latitude": latitude,
+        "longitude": longitude,
+        "current_weather": data["current"],
+        "forecast": data["daily"]
+    }
+
+@app.get("/weather/predictions")
+async def get_weather_predictions(data: pred_data):
+    return await predict_outbreak(data.crop, data.latitude, data.longitude)
+
+@app.get("/weather/todayPrediction")
+async def get_weather_predictions(data: pred_data):
+    return await predict_outbreak_today(data.crop, data.latitude, data.longitude)
+
+@app.post("/residues/create")
+def create_residues_route(data: add_residue_data):
+    return create_residue(data)
+
+@app.get("/residues")
+def get_avaialble_residues_route():
+    return get_available_residues()
