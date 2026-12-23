@@ -19,6 +19,7 @@ from app.api.residue import create_residue, get_available_residues
 
 database_models.Base.metadata.create_all(bind=database.engine)
 
+
 def get_db():
     db = database.SessionLocal(bind=database.engine)
     try:
