@@ -62,7 +62,6 @@ class Settings:
         self.gemini_api_key: Optional[str] = os.getenv("GEMINI_API_KEY") or None
         self.gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
         self.upload_dir: str = os.getenv("UPLOAD_DIR", str(BASE_DIR / "uploads"))
-        self.cors_origins: list[str] = _parse_cors_origins(os.getenv("CORS_ORIGINS"))
         self.max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "10"))
 
 
