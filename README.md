@@ -2,10 +2,6 @@
 
 Smart Crop Health, Invasive Threat & Residue-to-Value platform backend for Chandigarh/Punjab farmers and agriculture officers.
 
-### Environment Notes
-
-- **Auth**: Set `FIREBASE_CREDENTIALS_PATH` for real Firebase Phone Auth. For local dev without SMS OTP, keep `DEV_AUTH_BYPASS=true` and pass `Authorization: Bearer dev:+919876500001`.
-
 ## Key API Endpoints for Frontend
 
 ### Health & Auth
