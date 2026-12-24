@@ -10,13 +10,23 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database.database import get_db
 from app.database.database_models import Diagnosis, Farms, Users
-from app.firebase import get_optional_token_claims
+from app.firebase import get_optional_token_claims, get_token_claims
 from app.models.body_data import DiagnosisResponse
 from app.services.gemini_vision import analyze_crop_image
 
 router = APIRouter(prefix="/diagnosis", tags=["Diagnosis & AI"])
 
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
+
+def _resolve_user_from_claims(claims: dict, db: Session) -> Users:
+    uid = claims.get("uid")
+    phone = claims.get("phone_number")
+    user = db.query(Users).filter(Users.id == uid).first() if uid else None
+    if not user and phone:
+        user = db.query(Users).filter(Users.phone == phone).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    return user
 
 
 @router.post("/upload", response_model=DiagnosisResponse, status_code=status.HTTP_201_CREATED)
@@ -131,13 +141,20 @@ async def upload_and_diagnose(
 
 @router.get("", response_model=list[DiagnosisResponse])
 def list_diagnoses(
+    claims: dict = Depends(get_token_claims),
     health_status: Optional[str] = Query(default=None),
     diagnosis_type: Optional[str] = Query(default=None),
     crop_type: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
+    
+    user = _resolve_user_from_claims(claims=claims, db=db)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"user not found")
+    
     query = db.query(Diagnosis)
+    query.filter(Diagnosis.user_id == user.id)
     if health_status:
         query = query.filter(Diagnosis.health_status == health_status.strip().lower())
     if diagnosis_type:

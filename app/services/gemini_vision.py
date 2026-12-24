@@ -5,7 +5,7 @@ import logging
 import mimetypes
 from pathlib import Path
 from typing import Any, Optional
-
+from fastapi import HTTPException, status
 import httpx
 
 from app.config import get_settings
@@ -317,7 +317,7 @@ async def analyze_crop_image(
     filename: str,
     crop_hint: Optional[str] = None,
     preferred_language: str = "en",
-) -> dict[str, Any]:
+):
     """
     Analyze a crop or weed photo using Gemini Vision REST API.
     Falls back cleanly to demo_fallback if GEMINI_API_KEY is unset or call fails.
@@ -370,7 +370,4 @@ async def analyze_crop_image(
         parsed = _extract_json_object(text)
         return _normalize_ai_result(parsed, crop_hint, provider="gemini")
     except Exception as exc:
-        logger.warning("Gemini Vision call failed (%s); falling back to demo_fallback.", exc)
-        fallback = _demo_fallback_diagnosis(file_path, filename, crop_hint)
-        fallback["ai_provider"] = "demo_fallback_after_error"
-        return fallback
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"error occured: {str(exc)}")

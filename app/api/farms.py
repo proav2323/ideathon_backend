@@ -30,6 +30,7 @@ def create_farm(
     claims: Optional[dict] = Depends(get_optional_token_claims),
     db: Session = Depends(get_db),
 ):
+    user_id = None
     if claims:
         user = _resolve_user_from_claims(claims, db)
         user_id = user.id
