@@ -63,6 +63,30 @@ class Settings:
         self.gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
         self.upload_dir: str = os.getenv("UPLOAD_DIR", str(BASE_DIR / "uploads"))
         self.max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "10"))
+        # Security, CORS, mTLS, Egress & Resilience settings
+        self.cors_origins: list[str] = _parse_cors_origins(os.getenv("CORS_ORIGINS", os.getenv("CLIENT_URL")))
+        self.rate_limit_max_requests: int = int(os.getenv("RATE_LIMIT_MAX_REQUESTS", "120"))
+        self.rate_limit_window_seconds: int = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
+        self.ddos_ban_seconds: int = int(os.getenv("DDOS_BAN_SECONDS", "300"))
+        self.mtls_mode: str = os.getenv("MTLS_MODE", "optional").strip().lower()
+        self.mtls_allowed_cns: set[str] = {
+            cn.strip() for cn in os.getenv("MTLS_ALLOWED_CNS", "").split(",") if cn.strip()
+        }
+        self.allowed_egress_hosts: list[str] = [
+            h.strip().lower()
+            for h in os.getenv(
+                "ALLOWED_EGRESS_HOSTS",
+                "api.open-meteo.com,generativelanguage.googleapis.com,firebase.googleapis.com,ideathon-backend-7gbf.onrender.com",
+            ).split(",")
+            if h.strip()
+        ]
+        self.field_encryption_key: Optional[str] = os.getenv("FIELD_ENCRYPTION_KEY") or None
+        self.signed_url_secret: Optional[str] = os.getenv("SIGNED_URL_SECRET") or None
+        self.admin_api_key: Optional[str] = os.getenv("ADMIN_API_KEY") or None
+        self.primary_region: str = os.getenv("PRIMARY_REGION", "ap-south-1")
+        self.secondary_regions: list[str] = [
+            r.strip() for r in os.getenv("SECONDARY_REGIONS", "ap-southeast-1,eu-central-1").split(",") if r.strip()
+        ]
 
 
 @lru_cache(maxsize=1)

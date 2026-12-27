@@ -5,10 +5,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api import auth, buyers, diagnosis, farms, officer, residue, weather
+from app.api import auth, buyers, diagnosis, farms, officer, platform, residue, weather
 from app.config import get_settings
 from app.database import database, database_models
 from app.firebase import init_firebase
+from app.security.firewall import FirewallAndDDoSMiddleware
 
 settings = get_settings()
 
@@ -32,12 +33,23 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(FirewallAndDDoSMiddleware)
+allow_creds = "*" not in settings.cors_origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=settings.cors_origins,
+    allow_credentials=allow_creds,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[
+        "X-Request-ID",
+        "X-Served-By-Region",
+        "X-RateLimit-Limit",
+        "X-RateLimit-Remaining",
+        "X-Quota-Limit",
+        "X-Quota-Remaining",
+        "X-Quota-Reset",
+    ],
 )
 
 os.makedirs(settings.upload_dir, exist_ok=True)
@@ -50,6 +62,9 @@ app.include_router(residue.router)
 app.include_router(buyers.router)
 app.include_router(officer.router)
 app.include_router(weather.router)
+app.include_router(platform.platform_router)
+app.include_router(platform.admin_router)
+app.include_router(platform.events_router)
 
 
 @app.get("/")
